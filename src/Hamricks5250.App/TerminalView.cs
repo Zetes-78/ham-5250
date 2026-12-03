@@ -451,7 +451,7 @@ public sealed class TerminalView : FrameworkElement
         bmp.Render(visual);
         var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
         enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
-        using var fs = File.Create(path);
+        using var fs = System.IO.File.Create(path);
         enc.Save(fs);
         // Draw() cached geometry for this size; redraw at the real size.
         InvalidateVisual();

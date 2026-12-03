@@ -1,0 +1,42 @@
+warning: in the working copy of '.github/workflows/build.yml', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of '.gitignore', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Hamricks5250.sln', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'VERSION', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'claude/manifest.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'config/settings.example.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'installer/Ham5250.iss', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.App/AboutWindow.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.App/ClaudeApprovalWindow.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.App/Hamricks5250.App.csproj', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.App/MainWindow.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.App/Program.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.App/SessionTab.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.App/SettingsWindow.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.App/TerminalAccess.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.App/TerminalView.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.App/Theme.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.App/app.manifest', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/Aid.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/Ebcdic.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/Hamricks5250.Core.csproj', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/Remote/ClaudeAuditLog.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/Remote/McpStdioServer.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/Remote/RemoteFormat.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/Remote/RemoteModels.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/Remote/RemotePipe.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/Remote/RemoteService.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/Remote/RemoteTools.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/Screen.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/ScreenTools.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/Session5250.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/Settings.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Core/TnConnection.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Mcp/Hamricks5250.Mcp.csproj', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/Hamricks5250.Mcp/Program.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/Hamricks5250.Tests/Hamricks5250.Tests.csproj', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/Hamricks5250.Tests/Program.cs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/Hamricks5250.Tests/RemoteTestSupport.cs', LF will be replaced by CRLF the next time Git touches it
+ src/Hamricks5250.App/ClaudeApprovalWindow.cs | 2 [32m++[m
+ src/Hamricks5250.App/TerminalView.cs         | 2 [32m+[m[31m-[m
+ 2 files changed, 3 insertions(+), 1 deletion(-)
