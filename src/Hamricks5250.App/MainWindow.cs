@@ -25,7 +25,7 @@ public sealed class MainWindow : Window
         _settings = settings;
         Title = "Ham 5250";
         Icon = Theme.AppIcon();
-        Width = 1240;
+        Width = 1440;
         Height = 820;
         MinWidth = 760;
         MinHeight = 480;
@@ -36,28 +36,33 @@ public sealed class MainWindow : Window
         var root = new DockPanel { LastChildFill = true };
 
         // ---- Branded header ----------------------------------------------------------------
-        var header = new Border { Background = Theme.Brand, Height = 52, Padding = new Thickness(16, 0, 8, 0) };
+        // White header with a Hamrick's red bar across the top (like hamricks.com).
+        var header = new Border
+        {
+            Background = Theme.Header, Height = 60, Padding = new Thickness(18, 0, 8, 0),
+            BorderBrush = Theme.Brand, BorderThickness = new Thickness(0, 4, 0, 0),
+        };
         var headerGrid = new Grid();
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var logo = Theme.Logo();
-        if (logo != null) brand.Children.Add(new Image { Source = logo, Height = 30, Margin = new Thickness(0, 0, 12, 0) });
-        else brand.Children.Add(new TextBlock { Text = "Hamrick's", FontFamily = Theme.BrandFont, FontWeight = FontWeights.Bold, FontSize = 24, Foreground = Brushes.White, Margin = new Thickness(0, 0, 12, 0) });
+        var logo = Theme.LogoRed();
+        if (logo != null) brand.Children.Add(new Image { Source = logo, Height = 28, Margin = new Thickness(0, 0, 12, 0) });
+        else brand.Children.Add(new TextBlock { Text = "Hamrick's", FontFamily = Theme.BrandFont, FontWeight = FontWeights.Bold, FontSize = 24, Foreground = Theme.Brand, Margin = new Thickness(0, 0, 12, 0) });
         brand.Children.Add(new Border
         {
-            Background = Theme.BrandDark, CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 2, 8, 3),
+            Background = Theme.Brand, CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 2, 8, 3),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock { Text = "5250", Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 13 },
         });
         Grid.SetColumn(brand, 0);
         headerGrid.Children.Add(brand);
 
-        var flat = Theme.FlatButton(Brushes.White, Theme.BrandHover, Theme.BrandPressed);
+        var flat = Theme.FlatButton(Theme.TextDark, Theme.BrandTint, Theme.BrandTintDown);
         _toolbar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         Button Tool(string glyph, string label, string tip, Action click)
         {
-            var b = new Button { Content = Theme.IconLabel(glyph, label), Style = flat, ToolTip = tip, Margin = new Thickness(2, 0, 2, 0) };
+            var b = new Button { Content = Theme.IconLabel(glyph, label, 15, Theme.Brand), Style = flat, ToolTip = tip, Margin = new Thickness(1, 0, 1, 0), Padding = new Thickness(8, 6, 8, 6) };
             b.Click += (_, _) => { click(); FocusTerminal(); };
             _toolbar.Children.Add(b);
             return b;
@@ -67,16 +72,28 @@ public sealed class MainWindow : Window
         Tool("", "Connect", "Connect or reconnect this session", () => _ = Current?.ConnectAsync());
         Tool("", "Disconnect", "Disconnect this session", () => Current?.Disconnect());
         Tool("", "Copy", "Copy selection, or the whole screen (Ctrl+C)", () => CurrentView?.CopyToClipboard());
+        Tool("\uE8A9", "Copy table", "Copy the list on screen as columns for Excel (Ctrl+Shift+C)", () => CurrentView?.CopyTableToClipboard());
         Tool("", "Paste", "Paste into fields (Ctrl+V)", () => CurrentView?.PasteFromClipboard());
         Tool("", "Print", "Print this screen (Ctrl+P)", PrintScreen);
+        Tool("\uE722", "Snapshot", "Save this screen as a picture", SaveSnapshot);
         Tool("", "Keys", "Show or hide the function key bar", ToggleKeyBar);
+        if (_settings.Links.Count > 0)
+        {
+            var linksBtn = Tool("\uE71B", "Links", "Hamrick's web apps", () => { });
+            linksBtn.Click += (_, _) => LinksMenu(linksBtn);
+        }
+        var themeBtn = Tool("\uE790", "Theme", "Screen colors: Hamrick's Dark, Hamrick's Light, or Classic", () => { });
+        themeBtn.Click += (_, _) => ThemeMenu(themeBtn);
         if (!_settings.LockProfiles) Tool("", "Settings", "Connection and keyboard settings", OpenSettings);
         Tool("", "About", "About Ham 5250 and keyboard help", () => new AboutWindow { Owner = this }.ShowDialog());
         Grid.SetColumn(_toolbar, 1);
         headerGrid.Children.Add(_toolbar);
         header.Child = headerGrid;
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
+        // Narrow window: drop the toolbar labels (icons + tooltips stay) so nothing gets cut off.
+        headerGrid.SizeChanged += (_, _) => FitToolbar(headerGrid.ActualWidth - brand.ActualWidth - 24);
+        var headerLine = new Border { BorderBrush = Theme.ChromeBorder, BorderThickness = new Thickness(0, 0, 0, 1), Child = header };
+        DockPanel.SetDock(headerLine, Dock.Top);
+        root.Children.Add(headerLine);
 
         // ---- Status bar (operator information area) --------------------------------------------
         var status = new Border { Background = Theme.StatusBar, Height = 30, Padding = new Thickness(14, 0, 14, 0) };
@@ -114,11 +131,12 @@ public sealed class MainWindow : Window
 
         // ---- Function key bar --------------------------------------------------------------------
         _keyBar = BuildKeyBar();
+        if (_settings.ShowKeyBar) _keyBar.Visibility = Visibility.Visible;
         DockPanel.SetDock(_keyBar, Dock.Bottom);
         root.Children.Add(_keyBar);
 
         // ---- Sessions ----------------------------------------------------------------------------
-        _tabs.Background = Brushes.Black;
+        _tabs.Background = Theme.Palette(_settings.ScreenTheme).Background;
         _tabs.BorderThickness = new Thickness(0);
         _tabs.Padding = new Thickness(0);
         _tabs.Margin = new Thickness(0);
@@ -131,7 +149,45 @@ public sealed class MainWindow : Window
 
         PreviewKeyDown += OnWindowKeys;
         Closing += OnClosing;
-        Loaded += (_, _) => OpenSession(_settings.GetProfile(profileName));
+        Loaded += (_, _) =>
+        {
+            OpenSession(_settings.GetProfile(profileName));
+            ApplyClaudeConnector();
+        };
+    }
+
+    // ---- Claude connector (off unless turned on in Settings) -----------------------------------
+
+    private const int ClaudeApprovalSeconds = 60;
+    private Hamricks5250.Core.Remote.RemotePipeHost? _claudeHost;
+    private readonly Hamricks5250.Core.Remote.ClaudeAuditLog _claudeLog = new();
+
+    /// <summary>Starts or stops the local pipe Claude Desktop's connector talks to, to match Settings.</summary>
+    private void ApplyClaudeConnector()
+    {
+        if (!_settings.AllowClaudeConnector)
+        {
+            _claudeHost?.Dispose();
+            _claudeHost = null;
+            return;
+        }
+        if (_claudeHost != null) return;
+
+        var access = new TerminalAccess(Dispatcher, () => _sessions.ToList());
+        var service = new Hamricks5250.Core.Remote.RemoteService(
+            access,
+            (description, ct) => ClaudeApprovalWindow.Ask(this, description, ClaudeApprovalSeconds, ct),
+            () => _settings.AllowClaudeConnector,
+            _claudeLog.Write) { ApprovalTimeoutSeconds = ClaudeApprovalSeconds };
+        service.Activity += msg => Dispatcher.InvokeAsync(() => { _stMessage.Text = msg; });
+
+        var host = new Hamricks5250.Core.Remote.RemotePipeHost(service);
+        if (host.Start()) _claudeHost = host;
+        else
+        {
+            host.Dispose();
+            _stMessage.Text = "Claude is already connected through another Ham 5250 window.";
+        }
     }
 
     /// <summary>Set when Windows is signing out or shutting down, so kiosk mode never blocks it.</summary>
@@ -153,6 +209,7 @@ public sealed class MainWindow : Window
         var tab = new SessionTab(profile, number, Dispatcher);
         var view = new TerminalView(tab, _settings);
         view.SessionChanged += () => { if (Current == tab) RefreshStatus(); };
+        view.Notice += msg => { if (Current == tab) _stMessage.Text = msg; };
         tab.StateChanged += () => { if (Current == tab) RefreshStatus(); };
 
         var headerPanel = new StackPanel { Orientation = Orientation.Horizontal };
@@ -169,7 +226,7 @@ public sealed class MainWindow : Window
         {
             Header = headerPanel,
             Tag = tab,
-            Content = new Border { Background = Brushes.Black, Child = view },
+            Content = new Border { Background = Theme.Palette(_settings.ScreenTheme).Background, Child = view },
         };
         close.Click += (_, _) => CloseSession(item);
         _sessions.Add(tab);
@@ -253,8 +310,87 @@ public sealed class MainWindow : Window
         return new Border { Background = Theme.KeyBar, Child = panel, Visibility = Visibility.Collapsed };
     }
 
-    private void ToggleKeyBar() =>
+    private void ToggleKeyBar()
+    {
         _keyBar.Visibility = _keyBar.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        _settings.ShowKeyBar = _keyBar.Visibility == Visibility.Visible;
+        TrySave();
+    }
+
+    private void FitToolbar(double available)
+    {
+        var labels = _toolbar.Children.OfType<Button>()
+            .Select(b => (b.Content as Panel)?.Children.OfType<TextBlock>().Skip(1).FirstOrDefault())
+            .Where(t => t != null).ToList();
+        foreach (var t in labels) t!.Visibility = Visibility.Visible;
+        _toolbar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        if (_toolbar.DesiredSize.Width <= available) return;
+        foreach (var t in labels) t!.Visibility = Visibility.Collapsed;
+    }
+
+    private void TrySave()
+    {
+        try { _settings.Save(); } catch { /* preferences only; not worth an error box */ }
+    }
+
+    private void LinksMenu(Button anchor)
+    {
+        var menu = new ContextMenu { PlacementTarget = anchor, Placement = PlacementMode.Bottom };
+        foreach (var link in _settings.Links)
+        {
+            var mi = new MenuItem { Header = link.Name, ToolTip = link.Url };
+            mi.Click += (_, _) =>
+            {
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link.Url) { UseShellExecute = true }); }
+                catch (Exception ex) { MessageBox.Show(this, $"Couldn't open {link.Url}: {ex.Message}", "Ham 5250"); }
+            };
+            menu.Items.Add(mi);
+        }
+        menu.IsOpen = true;
+    }
+
+    private void ThemeMenu(Button anchor)
+    {
+        var menu = new ContextMenu { PlacementTarget = anchor, Placement = PlacementMode.Bottom };
+        foreach (var t in new[] { ScreenTheme.HamricksDark, ScreenTheme.HamricksLight, ScreenTheme.Classic })
+        {
+            var mi = new MenuItem { Header = Theme.ThemeName(t), IsCheckable = true, IsChecked = _settings.ScreenTheme == t };
+            mi.Click += (_, _) => ApplyScreenTheme(t);
+            menu.Items.Add(mi);
+        }
+        menu.IsOpen = true;
+    }
+
+    public void ApplyScreenTheme(ScreenTheme t)
+    {
+        _settings.ScreenTheme = t;
+        var bg = Theme.Palette(t).Background;
+        _tabs.Background = bg;
+        foreach (var item in _tabs.Items.OfType<TabItem>())
+            if (item.Content is Border b) { b.Background = bg; (b.Child as TerminalView)?.InvalidateVisual(); }
+        TrySave();
+        FocusTerminal();
+    }
+
+    private void SaveSnapshot()
+    {
+        var view = CurrentView;
+        if (view == null) return;
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Save screen as picture",
+            Filter = "PNG picture (*.png)|*.png",
+            FileName = $"Ham5250 {Current?.Title} {DateTime.Now:yyyy-MM-dd HHmm}.png".Replace(':', '-').Replace('/', '-'),
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            view.SaveSnapshot(dlg.FileName);
+            _stMessage.Text = "Saved " + System.IO.Path.GetFileName(dlg.FileName);
+        }
+        catch (Exception ex) { MessageBox.Show(this, $"Couldn't save the picture: {ex.Message}", "Ham 5250"); }
+    }
 
     public void RefreshStatus()
     {
@@ -364,8 +500,8 @@ public sealed class MainWindow : Window
             var updated = _settings.Profiles.FirstOrDefault(p => p.Name == tab.Profile.Name) ?? _settings.GetProfile();
             _ = tab.ApplyProfileAsync(updated);
         }
-        foreach (var item in _tabs.Items.OfType<TabItem>())
-            ((item.Content as Border)?.Child as TerminalView)?.InvalidateVisual();
+        ApplyScreenTheme(_settings.ScreenTheme);
+        ApplyClaudeConnector();
         RefreshStatus();
     }
 
@@ -379,6 +515,8 @@ public sealed class MainWindow : Window
             e.Cancel = true;
             return;
         }
+        _claudeHost?.Dispose();
+        _claudeHost = null;
         foreach (var s in _sessions) s.Close();
     }
 }

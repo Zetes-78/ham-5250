@@ -21,8 +21,11 @@ public sealed class SettingsWindow : Window
     private readonly CheckBox _autoReconnect = new() { Content = "Reconnect automatically if the connection drops" };
     private readonly ComboBox _codePage = new();
     private readonly ComboBox _enterKey = new();
+    private readonly ComboBox _screenTheme = new();
+    private readonly CheckBox _claude = new() { Content = "Let Claude Desktop use my 5250 sessions" };
+    private readonly CheckBox _keyBar = new() { Content = "Show the function key bar when Ham 5250 opens" };
     private readonly CheckBox _colSep = new() { Content = "Show column separators" };
-    private readonly CheckBox _hotspots = new() { Content = "Click F-key text on screen (e.g. \"F3=Exit\") to press it" };
+    private readonly CheckBox _hotspots = new() { Content = "Clickable screens: F3=Exit presses F3, 2=Change types 2, web links open" };
     private readonly CheckBox _blink = new() { Content = "Blinking cursor" };
     private readonly CheckBox _cross = new() { Content = "Crosshair (highlight cursor row and column)" };
     private readonly CheckBox _confirm = new() { Content = "Ask before closing a connected session" };
@@ -54,6 +57,9 @@ public sealed class SettingsWindow : Window
         foreach (var (cp, name) in CodePages) _codePage.Items.Add(new ComboBoxItem { Content = name, Tag = cp });
         _enterKey.Items.Add(new ComboBoxItem { Content = "Windows style: Enter sends, Right Ctrl = Field Exit", Tag = EnterKeyMode.Windows });
         _enterKey.Items.Add(new ComboBoxItem { Content = "Classic PC5250: Right Ctrl sends, Enter = Field Exit", Tag = EnterKeyMode.Classic });
+
+        foreach (var t in new[] { ScreenTheme.HamricksDark, ScreenTheme.HamricksLight, ScreenTheme.Classic })
+            _screenTheme.Items.Add(new ComboBoxItem { Content = Theme.ThemeName(t), Tag = t });
 
         var root = new DockPanel();
         var header = new Border { Background = Theme.Brand, Padding = new Thickness(20, 14, 20, 14) };
@@ -129,16 +135,29 @@ public sealed class SettingsWindow : Window
         body.Children.Add(Row("", _autoConnect));
         body.Children.Add(Row("", _autoReconnect));
         body.Children.Add(Row("Enter key", _enterKey));
+        body.Children.Add(Row("Screen colors", _screenTheme));
+        body.Children.Add(Row("", _keyBar));
         body.Children.Add(Row("", _colSep));
         body.Children.Add(Row("", _hotspots));
         body.Children.Add(Row("", _blink));
         body.Children.Add(Row("", _cross));
         body.Children.Add(Row("", _confirm));
 
+        body.Children.Add(Section("Claude"));
+        body.Children.Add(Row("", _claude,
+            "Claude can read your screens. Typing and key presses always ask you first, and password fields are never readable. " +
+            "Everything it does is logged. Off unless you turn it on."));
+        var addClaude = new Button { Content = "Add to Claude Desktop...", Style = Theme.SecondaryButton(), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 4, 12, 4) };
+        addClaude.Click += (_, _) => InstallClaudeBundle();
+        body.Children.Add(Row("", addClaude, "Opens Ham5250-Claude.mcpb, which Claude Desktop installs in one click."));
+
         root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 640 });
         Content = root;
 
         Select(_enterKey, settings.EnterKey);
+        Select(_screenTheme, settings.ScreenTheme);
+        _keyBar.IsChecked = settings.ShowKeyBar;
+        _claude.IsChecked = settings.AllowClaudeConnector;
         _colSep.IsChecked = settings.ShowColumnSeparators;
         _hotspots.IsChecked = settings.Hotspots;
         _blink.IsChecked = settings.CursorBlink;
@@ -202,6 +221,22 @@ public sealed class SettingsWindow : Window
         UpdatePreview();
     }
 
+    private void InstallClaudeBundle()
+    {
+        var dir = System.IO.Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+        var bundle = System.IO.Path.Combine(dir, "Ham5250-Claude.mcpb");
+        if (!System.IO.File.Exists(bundle))
+        {
+            MessageBox.Show(this, "Ham5250-Claude.mcpb isn't in the Ham 5250 folder (" + dir + "). Reinstall Ham 5250 with the full installer.", "Ham 5250");
+            return;
+        }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(bundle) { UseShellExecute = true }); }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Couldn't open it: " + ex.Message + "\n\nOpen Claude Desktop, go to Settings, Extensions, and drag Ham5250-Claude.mcpb into the window.", "Ham 5250");
+        }
+    }
+
     private static void Select(ComboBox box, object tag)
     {
         foreach (ComboBoxItem item in box.Items)
@@ -246,6 +281,9 @@ public sealed class SettingsWindow : Window
         if (_enterKey.SelectedItem is ComboBoxItem { Tag: EnterKeyMode m }) _settings.EnterKey = m;
         _settings.ShowColumnSeparators = _colSep.IsChecked == true;
         _settings.Hotspots = _hotspots.IsChecked == true;
+        if (_screenTheme.SelectedItem is ComboBoxItem { Tag: ScreenTheme st }) _settings.ScreenTheme = st;
+        _settings.ShowKeyBar = _keyBar.IsChecked == true;
+        _settings.AllowClaudeConnector = _claude.IsChecked == true;
         _settings.CursorBlink = _blink.IsChecked == true;
         _settings.Crosshair = _cross.IsChecked == true;
         _settings.ConfirmOnClose = _confirm.IsChecked == true;

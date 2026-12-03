@@ -54,6 +54,21 @@ public enum EnterKeyMode
     Classic,
 }
 
+/// <summary>Screen color scheme. Classic = the traditional green-screen look.</summary>
+public enum ScreenTheme
+{
+    HamricksDark,
+    HamricksLight,
+    Classic,
+}
+
+/// <summary>A shortcut on the Links menu (e.g. HamSales).</summary>
+public sealed class LinkItem
+{
+    public string Name { get; set; } = "";
+    public string Url { get; set; } = "";
+}
+
 public sealed class AppSettings
 {
     public List<SessionProfile> Profiles { get; set; } = new() { new SessionProfile() };
@@ -68,6 +83,15 @@ public sealed class AppSettings
     public bool ConfirmOnClose { get; set; } = true;
     /// <summary>Set by IT in the machine-wide file: users can't edit connection settings.</summary>
     public bool LockProfiles { get; set; }
+    public ScreenTheme ScreenTheme { get; set; } = ScreenTheme.HamricksDark;
+    public List<LinkItem> Links { get; set; } = new()
+    {
+        new LinkItem { Name = "HamSales", Url = "https://sales.hamricks.local" },
+    };
+    /// <summary>Show the function key bar when the app opens.</summary>
+    public bool ShowKeyBar { get; set; }
+    /// <summary>Lets Claude Desktop read these sessions and, with approval each time, type and press keys. Off by default.</summary>
+    public bool AllowClaudeConnector { get; set; }
 
     [JsonIgnore] public string? LoadedFrom { get; private set; }
 
@@ -99,6 +123,8 @@ public sealed class AppSettings
                 machine.ShowColumnSeparators = user.ShowColumnSeparators;
                 machine.Crosshair = user.Crosshair;
                 machine.CursorBlink = user.CursorBlink;
+                machine.ScreenTheme = user.ScreenTheme;
+                machine.ShowKeyBar = user.ShowKeyBar;
             }
             return machine;
         }
