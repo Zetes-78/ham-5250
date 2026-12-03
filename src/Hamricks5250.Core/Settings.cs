@@ -90,6 +90,8 @@ public sealed class AppSettings
     };
     /// <summary>Show the function key bar when the app opens.</summary>
     public bool ShowKeyBar { get; set; }
+    /// <summary>Lets Claude Desktop read these sessions and, with approval each time, type and press keys. Off by default.</summary>
+    public bool AllowClaudeConnector { get; set; }
 
     [JsonIgnore] public string? LoadedFrom { get; private set; }
 

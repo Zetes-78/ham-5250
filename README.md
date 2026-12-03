@@ -24,6 +24,36 @@ The builds aren't code-signed yet, so Windows SmartScreen may warn on first run 
 - **Links** menu with HamSales (https://sales.hamricks.local). Add more in settings.json under `"Links"`.
 - The function key bar remembers whether you left it open.
 
+## Claude Desktop connector (new in 1.2)
+
+Lets Claude Desktop work with the 5250 session you already have open. For example: "read the Work with Stores screen and total today's sales", or "sign me on to the sales menu and open option 3".
+
+**Set it up (about two minutes):**
+1. Install Ham 5250 1.2 or newer. The installer puts `Ham5250-Claude.mcpb` next to `Ham5250.exe`.
+2. In Ham 5250 open **Settings**, tick **Let Claude Desktop use my 5250 sessions**, and click **Save**. It is off until you do this.
+3. Still in Settings, click **Add to Claude Desktop...** (or double-click `Ham5250-Claude.mcpb`). Claude Desktop shows an install window. Click **Install**.
+4. In Claude Desktop, start a new chat and ask it to read your 5250 screen.
+
+**What Claude can and can't do:**
+
+| | |
+|---|---|
+| Read the screen, copy a list as a table, list your sessions | Yes, any time the connector is on |
+| Type into a field, or press Enter, F-keys, Page Up/Down, Tab, Reset, Help | Only after you click **Allow** in Ham 5250. Each request shows exactly what it will do. Deny is the default button, and no answer in 60 seconds counts as No. |
+| Read or type into a password (hidden) field | Never. Hidden fields come through blank and typing into them is refused. |
+| Press Attention, System Request, Clear or Print | Not available |
+| Act on a screen that changed while you were deciding | No. It cancels and asks Claude to look again. |
+
+**How it stays on your PC:** Claude Desktop starts `Ham5250-Claude.exe`, which only passes messages to Ham 5250 over a local Windows pipe that your Windows user alone can open. Nothing listens on the network. Ham 5250 has to be running with the setting on. Everything Claude reads, types or presses is recorded (actions only, never screen contents) in `%LocalAppData%\Hamricks5250\claude-connector.log`.
+
+**For IT:** the setting is off by default. With `LockProfiles` set in the machine-wide settings file, users can't turn it on; set `"AllowClaudeConnector": true` there to allow it. Screens come from the IBM i and are treated as data, not instructions, but only connect Claude to sessions where you're comfortable with what it can read.
+
+**Without the one-click bundle:** add this to Claude Desktop's `claude_desktop_config.json` under `mcpServers` (keep your other entries), using the real install path:
+
+```json
+"ham-5250": { "command": "C:\\Program Files\\Ham 5250\\Ham5250-Claude.exe" }
+```
+
 ## Features
 
 **Connection**

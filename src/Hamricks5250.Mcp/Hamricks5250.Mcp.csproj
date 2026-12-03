@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Ham5250-Claude</AssemblyName>
+    <RootNamespace>Hamricks5250.Mcp</RootNamespace>
+    <Version>1.2.0</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <Company>Night Tech Solutions</Company>
+    <Product>Ham 5250 connector for Claude</Product>
+    <Authors>Jason Scates</Authors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Hamricks5250.Core\Hamricks5250.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -51,6 +51,34 @@ jobs:
           -p:EnableCompressionInSingleFile=true -p:Version=${{ steps.ver.outputs.number }}
           -o publish
 
+      - name: Build the Claude connector (Ham5250-Claude.exe)
+        run: >
+          dotnet publish src/Hamricks5250.Mcp -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true
+          -p:Version=${{ steps.ver.outputs.number }} -o publish-mcp
+
+      - name: Package the Claude Desktop extension (.mcpb)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force mcpb\server, dist | Out-Null
+          Copy-Item publish-mcp\Ham5250-Claude.exe mcpb\server\
+          Copy-Item claude\icon.png mcpb\
+          $manifest = (Get-Content claude\manifest.json -Raw) -replace '(?m)^(\s*"version":\s*")[^"]*(")', '${1}${{ steps.ver.outputs.number }}${2}'
+          [System.IO.File]::WriteAllText("$PWD\mcpb\manifest.json", $manifest, (New-Object System.Text.UTF8Encoding($false)))
+          # An .mcpb is a zip with forward-slash paths and manifest.json at the top.
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $out = "$PWD\dist\Ham5250-Claude.mcpb"
+          if (Test-Path $out) { Remove-Item $out }
+          $root = (Resolve-Path mcpb).Path
+          $zip = [System.IO.Compression.ZipFile]::Open($out, 'Create')
+          foreach ($f in Get-ChildItem mcpb -Recurse -File) {
+            $name = $f.FullName.Substring($root.Length + 1).Replace('\', '/')
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $name, 'Optimal') | Out-Null
+          }
+          $zip.Dispose()
+          Copy-Item $out publish\Ham5250-Claude.mcpb
+          Write-Host "Packaged $out"; (Get-Content mcpb\manifest.json | Select-String '"version"')
+
       - name: Build the installer
         shell: pwsh
         run: |

@@ -149,7 +149,45 @@ public sealed class MainWindow : Window
 
         PreviewKeyDown += OnWindowKeys;
         Closing += OnClosing;
-        Loaded += (_, _) => OpenSession(_settings.GetProfile(profileName));
+        Loaded += (_, _) =>
+        {
+            OpenSession(_settings.GetProfile(profileName));
+            ApplyClaudeConnector();
+        };
+    }
+
+    // ---- Claude connector (off unless turned on in Settings) -----------------------------------
+
+    private const int ClaudeApprovalSeconds = 60;
+    private Hamricks5250.Core.Remote.RemotePipeHost? _claudeHost;
+    private readonly Hamricks5250.Core.Remote.ClaudeAuditLog _claudeLog = new();
+
+    /// <summary>Starts or stops the local pipe Claude Desktop's connector talks to, to match Settings.</summary>
+    private void ApplyClaudeConnector()
+    {
+        if (!_settings.AllowClaudeConnector)
+        {
+            _claudeHost?.Dispose();
+            _claudeHost = null;
+            return;
+        }
+        if (_claudeHost != null) return;
+
+        var access = new TerminalAccess(Dispatcher, () => _sessions.ToList());
+        var service = new Hamricks5250.Core.Remote.RemoteService(
+            access,
+            (description, ct) => ClaudeApprovalWindow.Ask(this, description, ClaudeApprovalSeconds, ct),
+            () => _settings.AllowClaudeConnector,
+            _claudeLog.Write) { ApprovalTimeoutSeconds = ClaudeApprovalSeconds };
+        service.Activity += msg => Dispatcher.InvokeAsync(() => { _stMessage.Text = msg; });
+
+        var host = new Hamricks5250.Core.Remote.RemotePipeHost(service);
+        if (host.Start()) _claudeHost = host;
+        else
+        {
+            host.Dispose();
+            _stMessage.Text = "Claude is already connected through another Ham 5250 window.";
+        }
     }
 
     /// <summary>Set when Windows is signing out or shutting down, so kiosk mode never blocks it.</summary>
@@ -463,6 +501,7 @@ public sealed class MainWindow : Window
             _ = tab.ApplyProfileAsync(updated);
         }
         ApplyScreenTheme(_settings.ScreenTheme);
+        ApplyClaudeConnector();
         RefreshStatus();
     }
 
@@ -476,6 +515,8 @@ public sealed class MainWindow : Window
             e.Cancel = true;
             return;
         }
+        _claudeHost?.Dispose();
+        _claudeHost = null;
         foreach (var s in _sessions) s.Close();
     }
 }

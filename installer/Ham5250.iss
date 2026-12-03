@@ -10,7 +10,7 @@
 ;     /LOCK   1 = users can't change connection settings
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.2.0"
 #endif
 
 [Setup]
@@ -41,9 +41,11 @@ Name: "desktopicon"; Description: "Put a Ham 5250 shortcut on the desktop"; Grou
 
 [Files]
 Source: "..\publish\Ham5250.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\publish\Ham5250-Claude.mcpb"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Ham 5250"; Filename: "{app}\Ham5250.exe"
+Name: "{autoprograms}\Add Ham 5250 to Claude Desktop"; Filename: "{app}\Ham5250-Claude.mcpb"
 Name: "{autodesktop}\Ham 5250"; Filename: "{app}\Ham5250.exe"; Tasks: desktopicon
 
 [Run]

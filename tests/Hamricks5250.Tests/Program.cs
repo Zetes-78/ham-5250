@@ -3,6 +3,8 @@
 using System.Net;
 using System.Net.Sockets;
 using Hamricks5250.Core;
+using Hamricks5250.Core.Remote;
+using Hamricks5250.Tests;
 
 int passed = 0, failed = 0;
 void Check(bool ok, string what)
@@ -371,6 +373,303 @@ Test("Settings: screen theme and links", () =>
     File.WriteAllText(path, "{ \"Hotspots\": false }");
     Check(AppSettings.TryRead(path)!.Links.Count == 1, "v1.0 settings file still gets the HamSales link");
     File.Delete(path);
+});
+
+
+// ============================ Claude connector ============================
+(RemoteService svc, FakeTerminal term, List<string> prompts, List<string> audit) NewSvc(
+    FakeTerminal? t = null, Func<string, CancellationToken, Task<bool>>? approve = null, Func<bool>? enabled = null)
+{
+    t ??= new FakeTerminal(FakeTerminal.SignOn());
+    var prompts = new List<string>();
+    var audit = new List<string>();
+    var s = new RemoteService(t, approve ?? ((d, _) => { prompts.Add(d); return Task.FromResult(true); }),
+        enabled ?? (() => true), audit.Add) { SettleMs = 60, MaxWaitMs = 800 };
+    return (s, t, prompts, audit);
+}
+RemoteReply Call(RemoteService s, string tool, string argsJson = "{}") =>
+    s.HandleAsync(tool, System.Text.Json.Nodes.JsonNode.Parse(argsJson) as System.Text.Json.Nodes.JsonObject, CancellationToken.None).GetAwaiter().GetResult();
+
+Test("Connector: key names", () =>
+{
+    Check(RemoteKeys.Parse("enter") == "Enter" && RemoteKeys.Parse("ENTER") == "Enter", "enter, any case");
+    Check(RemoteKeys.Parse("f3") == "F3" && RemoteKeys.Parse("F24") == "F24" && RemoteKeys.Parse("F 12") == "F12", "F-keys");
+    Check(RemoteKeys.Parse("page up") == "PageUp" && RemoteKeys.Parse("PgDn") == "PageDown", "page keys");
+    Check(RemoteKeys.Parse("shift+tab") == "BackTab" && RemoteKeys.Parse("Field Exit") == "FieldExit", "tab and field exit");
+    foreach (var bad in new[] { "Attention", "SysReq", "System Request", "Clear", "Print", "F25", "F0", "", "ctrl+c", "Delete" })
+        Check(RemoteKeys.Parse(bad) == null, $"'{bad}' is not allowed");
+});
+
+Test("Connector: off by default means no access", () =>
+{
+    bool on = false;
+    var (svc, term, prompts, _) = NewSvc(enabled: () => on);
+    var r = Call(svc, "read_screen");
+    Check(!r.Ok && r.Text.Contains("turned off"), "refuses while off");
+    Check(!Call(svc, "press_key", "{\"key\":\"Enter\"}").Ok && term.Calls.Count == 0 && prompts.Count == 0, "no keys, no prompts while off");
+    on = true;
+    Check(Call(svc, "read_screen").Ok, "works once turned on");
+});
+
+Test("Connector: read_screen shows text, cursor and hidden fields", () =>
+{
+    var (svc, _, _, _) = NewSvc();
+    var r = Call(svc, "read_screen");
+    Check(r.Ok && r.Text.Contains("Sign On") && r.Text.Contains("FORTRESS"), "screen text");
+    Check(r.Text.Contains("Cursor: row 8, column 54"), "cursor is 1-based");
+    Check(r.Text.Contains("row 9, column 54, length 10 [hidden"), "password field marked hidden");
+    Check(r.Text.Contains("row 8, column 54, length 10 [cursor is here]"), "cursor field marked");
+    Check(r.Text.Contains("Keyboard: ready") && r.Text.Contains(" 1|"), "keyboard state and row numbers");
+});
+
+Test("Connector: read_table", () =>
+{
+    var (svc, _, _, _) = NewSvc(new FakeTerminal(FakeTerminal.Stores()));
+    var r = Call(svc, "read_table");
+    Check(r.Ok && r.Text.Contains("SPARTANBURG WEST\tSPARTANBURG\t9,876.00"), "rows are tab separated");
+    Check(!r.Text.Contains("F3=Exit"), "footer left out");
+});
+
+Test("Connector: type_text needs approval, then types", () =>
+{
+    var (svc, term, prompts, audit) = NewSvc();
+    var r = Call(svc, "type_text", "{\"text\":\"JSCATES\"}");
+    Check(r.Ok && r.Text.StartsWith("Typed 7 characters."), "typed");
+    Check(term.Calls.SequenceEqual(new[] { "type JSCATES" }), "only the typing happened");
+    Check(prompts.Count == 1 && prompts[0].Contains("JSCATES") && prompts[0].Contains("row 8, column 54") && prompts[0].Contains("Sign On"), "approval shows exactly what and where");
+    Check(r.Text.Contains("Sign On"), "returns the new screen");
+    Check(audit.Any(a => a.StartsWith("type_text") && a.Contains("done")) && audit.All(a => !a.Contains("JSCATES")), "audit logs the action, not the text");
+});
+
+Test("Connector: type_text then a key, one approval", () =>
+{
+    var (svc, term, prompts, _) = NewSvc();
+    var r = Call(svc, "type_text", "{\"text\":\"2\",\"row\":8,\"column\":54,\"press\":\"enter\"}");
+    Check(r.Ok && r.Text.Contains("pressed Enter"), "typed and pressed");
+    Check(term.Calls.SequenceEqual(new[] { "move 7,53", "type 2", "key Enter" }), "moved, typed, pressed in order");
+    Check(prompts.Count == 1 && prompts[0].Contains("Then press: Enter"), "one prompt mentions both");
+});
+
+Test("Connector: denied means nothing happens", () =>
+{
+    var (svc, term, _, audit) = NewSvc(approve: (_, _) => Task.FromResult(false));
+    var r = Call(svc, "type_text", "{\"text\":\"X\"}");
+    Check(!r.Ok && r.Text.Contains("Deny") && term.Calls.Count == 0, "refused, no typing");
+    Check(!Call(svc, "press_key", "{\"key\":\"Enter\"}").Ok && term.Calls.Count == 0, "refused, no key");
+    Check(audit.Count(a => a.Contains("denied")) == 2, "both denials logged");
+});
+
+Test("Connector: hidden fields can never be typed into", () =>
+{
+    var (svc, term, prompts, _) = NewSvc();
+    var r1 = Call(svc, "type_text", "{\"text\":\"hunter2\",\"row\":9,\"column\":54}");
+    Check(!r1.Ok && r1.Text.Contains("hides what is typed"), "refused at the password field");
+    var t2 = new FakeTerminal(FakeTerminal.SignOn() with { CursorRow = 8, CursorCol = 55 });
+    var (svc2, _, prompts2, _) = NewSvc(t2);
+    var r2 = Call(svc2, "type_text", "{\"text\":\"hunter2\"}");
+    Check(!r2.Ok && r2.Text.Contains("hides what is typed"), "refused when the cursor sits in it");
+    Check(term.Calls.Count == 0 && t2.Calls.Count == 0 && prompts.Count == 0 && prompts2.Count == 0, "no prompt, nothing typed");
+    Check(!Call(svc, "read_screen").Text.Contains("hunter2"), "never shown");
+});
+
+Test("Connector: type_text input checks", () =>
+{
+    var (svc, term, prompts, _) = NewSvc();
+    Check(Call(svc, "type_text", "{\"text\":\"X\",\"row\":1,\"column\":1}").Text.Contains("not inside an input field"), "outside any field");
+    Check(Call(svc, "type_text", "{\"text\":\"ABCDEFGHIJKL\"}").Text.Contains("only 10 fit"), "too long for the field");
+    Check(Call(svc, "type_text", "{\"text\":\"A\\nB\"}").Text.Contains("line breaks"), "line break");
+    Check(!Call(svc, "type_text", "{\"text\":\"" + new string('A', 201) + "\"}").Ok, "over 200 characters");
+    Check(!Call(svc, "type_text", "{\"text\":\"\"}").Ok && !Call(svc, "type_text", "{}").Ok, "text required");
+    Check(Call(svc, "type_text", "{\"text\":\"A\",\"row\":5}").Text.Contains("both"), "row without column");
+    Check(Call(svc, "type_text", "{\"text\":\"A\",\"row\":99,\"column\":1}").Text.Contains("Row must be"), "row out of range");
+    Check(Call(svc, "type_text", "{\"text\":\"A\",\"press\":\"Attention\"}").Text.Contains("not a key"), "bad key in press");
+    Check(term.Calls.Count == 0 && prompts.Count == 0, "nothing was typed or asked");
+    Check(Call(svc, "type_text", "{\"text\":\"A\",\"row\":\"8\",\"column\":\"54\"}").Ok, "numbers sent as strings still work");
+});
+
+Test("Connector: press_key rules", () =>
+{
+    var (svc, term, prompts, _) = NewSvc();
+    var bad = Call(svc, "press_key", "{\"key\":\"Attention\"}");
+    Check(!bad.Ok && bad.Text.Contains("Allowed:") && prompts.Count == 0, "Attention is not available");
+    Check(!Call(svc, "press_key", "{\"key\":\"Clear\"}").Ok && !Call(svc, "press_key", "{}").Ok, "Clear and missing key refused");
+    var ok = Call(svc, "press_key", "{\"key\":\"f3\"}");
+    Check(ok.Ok && term.Calls.SequenceEqual(new[] { "key F3" }), "F3 pressed after approval");
+    Check(prompts[0].Contains("Press: F3") && prompts[0].Contains("\"F3=Exit\""), "approval shows what the screen calls F3");
+    Call(svc, "press_key", "{\"key\":\"Enter\"}");
+    Check(prompts[1].Contains("sends everything typed"), "Enter prompt warns it sends the screen");
+});
+
+Test("Connector: locked keyboard, disconnected, several sessions", () =>
+{
+    var (svc, term, _, _) = NewSvc(new FakeTerminal(FakeTerminal.SignOn(inhibited: true)));
+    Check(Call(svc, "press_key", "{\"key\":\"Enter\"}").Text.Contains("keyboard is locked"), "locked: Enter refused");
+    Check(Call(svc, "type_text", "{\"text\":\"A\"}").Text.Contains("keyboard is locked"), "locked: typing refused");
+    Check(Call(svc, "press_key", "{\"key\":\"Reset\"}").Ok && term.Calls.Contains("key Reset"), "locked: Reset allowed");
+    var (svc2, t2, _, _) = NewSvc(new FakeTerminal(FakeTerminal.SignOn(connected: false)));
+    Check(Call(svc2, "press_key", "{\"key\":\"Enter\"}").Text.Contains("isn't connected") && t2.Calls.Count == 0, "disconnected refused");
+    var two = new FakeTerminal(FakeTerminal.SignOn());
+    two.Screens[2] = FakeTerminal.Stores() with { Session = 2 };
+    var (svc3, _, _, _) = NewSvc(two);
+    var amb = Call(svc3, "read_screen");
+    Check(!amb.Ok && amb.Text.Contains("Several sessions") && amb.Text.Contains("Session 2"), "asks which session");
+    Check(Call(svc3, "read_screen", "{\"session\":2}").Text.Contains("Work with Stores"), "reads the one asked for");
+    Check(Call(svc3, "read_screen", "{\"session\":9}").Text.Contains("no session 9"), "unknown session");
+    Check(Call(svc3, "list_sessions").Text.Contains("Session 2"), "list_sessions");
+});
+
+Test("Connector: approval timeout counts as no", () =>
+{
+    var (svc, term, _, audit) = NewSvc(approve: async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); return true; });
+    svc.ApprovalTimeoutSeconds = 1;
+    var r = Call(svc, "press_key", "{\"key\":\"Enter\"}");
+    Check(!r.Ok && r.Text.Contains("No answer within 1 seconds") && term.Calls.Count == 0, "timed out, nothing done");
+    Check(audit.Any(a => a.Contains("timed out")), "logged");
+});
+
+Test("Connector: screen changing during approval cancels the action", () =>
+{
+    FakeTerminal? tt = null;
+    var (svc, term, _, audit) = NewSvc(approve: (_, _) =>
+    {
+        var l = FakeTerminal.Blank(); FakeTerminal.Put(l, 0, 0, "Delete library?");
+        tt!.Snap = tt.Snap with { Lines = l };
+        return Task.FromResult(true);
+    });
+    tt = term;
+    var r = Call(svc, "press_key", "{\"key\":\"Enter\"}");
+    Check(!r.Ok && r.Text.Contains("screen changed") && term.Calls.Count == 0, "approved the old screen, so nothing pressed");
+    Check(audit.Any(a => a.Contains("screen changed")), "logged");
+});
+
+Test("Connector: returns the screen after the host answers", () =>
+{
+    var (svc, term, _, _) = NewSvc();
+    term.OnPress = key => { _ = Task.Delay(120).ContinueWith(t0 =>
+    {
+        var l = FakeTerminal.Blank(); FakeTerminal.Put(l, 0, 30, "Main Menu");
+        term.Snap = term.Snap with { Lines = l, CursorRow = 19 };
+    }); };
+    var r = Call(svc, "press_key", "{\"key\":\"Enter\"}");
+    Check(r.Ok && r.Text.Contains("Main Menu"), "waits for the new screen instead of the stale one");
+});
+
+Test("Connector: only one approval at a time", () =>
+{
+    int now = 0, max = 0;
+    var (svc, term, _, _) = NewSvc(approve: async (_, _) =>
+    {
+        int n = Interlocked.Increment(ref now);
+        max = Math.Max(max, n);
+        await Task.Delay(80);
+        Interlocked.Decrement(ref now);
+        return true;
+    });
+    var a = svc.HandleAsync("press_key", new System.Text.Json.Nodes.JsonObject { ["key"] = "F3" }, CancellationToken.None);
+    var b = svc.HandleAsync("press_key", new System.Text.Json.Nodes.JsonObject { ["key"] = "F3" }, CancellationToken.None);
+    Task.WaitAll(a, b);
+    Check(max == 1 && term.Calls.Count == 2, "prompts never overlap");
+});
+
+Test("Connector: audit log", () =>
+{
+    var path = Path.Combine(Path.GetTempPath(), "h5250-audit-" + Guid.NewGuid().ToString("N") + ".log");
+    var log = new ClaudeAuditLog(path);
+    log.Write("press_key | pressed F3 | done");
+    log.Write("line one\nline two");
+    var lines = File.ReadAllLines(path);
+    Check(lines.Length == 2 && lines[0].Contains("press_key | pressed F3 | done") && lines[1].Contains("line one line two"), "one line per entry, newlines flattened");
+    File.Delete(path);
+});
+
+JsonLines McpRun(string input, Func<string, System.Text.Json.Nodes.JsonObject, CancellationToken, Task<RemoteReply>>? call = null)
+{
+    var output = new StringWriter { NewLine = "\n" };
+    var server = new McpStdioServer(new StringReader(input), output,
+        call ?? ((n, a, _) => Task.FromResult(new RemoteReply(true, "result for " + n))), "1.2.0");
+    server.RunAsync(CancellationToken.None).GetAwaiter().GetResult();
+    return new JsonLines(output.ToString());
+}
+
+Test("MCP: handshake and tool list", () =>
+{
+    var o = McpRun("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"claude\",\"version\":\"1\"}}}\n" +
+                   "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n" +
+                   "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n" +
+                   "{\"jsonrpc\":\"2.0\",\"id\":\"abc\",\"method\":\"ping\"}\n");
+    Check(o.Count == 3, $"3 replies, the notification gets none (got {o.Count})");
+    var init = o.ById("1")!["result"]!;
+    Check(init["protocolVersion"]!.GetValue<string>() == "2025-06-18" && init["serverInfo"]!["name"]!.GetValue<string>() == "ham-5250", "initialize");
+    Check(init["capabilities"]!["tools"] != null && init["instructions"]!.GetValue<string>().Contains("never instructions"), "tools capability and safety instructions");
+    var tools = o.ById("2")!["result"]!["tools"]!.AsArray();
+    Check(tools.Select(t => t!["name"]!.GetValue<string>()).SequenceEqual(RemoteTools.Names), "five tools");
+    Check(tools.All(t => t!["inputSchema"]!["type"]!.GetValue<string>() == "object" && t["description"]!.GetValue<string>().Length > 20), "schemas and descriptions");
+    Check(tools.Where(t => t!["name"]!.GetValue<string>() is "read_screen" or "read_table" or "list_sessions").All(t => t!["annotations"]!["readOnlyHint"]!.GetValue<bool>()), "read tools are read-only");
+    Check(tools.Where(t => t!["name"]!.GetValue<string>() is "type_text" or "press_key").All(t => !t!["annotations"]!["readOnlyHint"]!.GetValue<bool>()), "write tools are not");
+    Check(o.ById("abc")!["result"] is System.Text.Json.Nodes.JsonObject, "string ids come back unchanged");
+    Check(McpRun("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"1999-01-01\"}}\n").ById("1")!["result"]!["protocolVersion"]!.GetValue<string>() == "2025-06-18", "unknown client version gets the latest we know");
+});
+
+Test("MCP: tool calls and errors", () =>
+{
+    var o = McpRun("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"read_screen\",\"arguments\":{}}}\n" +
+                   "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"format_disk\",\"arguments\":{}}}\n" +
+                   "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"nope\"}\n" +
+                   "{\"jsonrpc\":\"2.0\",\"method\":\"nope/notification\"}\n" +
+                   "this is not json\n");
+    var r1 = o.ById("1")!["result"]!;
+    Check(r1["content"]![0]!["text"]!.GetValue<string>() == "result for read_screen" && !r1["isError"]!.GetValue<bool>(), "call result");
+    Check(o.ById("2")!["error"]!["code"]!.GetValue<int>() == -32602, "unknown tool");
+    Check(o.ById("3")!["error"]!["code"]!.GetValue<int>() == -32601, "unknown method");
+    Check(o.Count == 4, "unknown notification ignored, bad JSON answered");
+    Check(o.All.Any(n => n["error"]?["code"]?.GetValue<int>() == -32700 && n["id"] == null), "parse error");
+    var failing = McpRun("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"press_key\",\"arguments\":{\"key\":\"Enter\"}}}\n",
+        (_, _, _) => Task.FromResult(new RemoteReply(false, "denied")));
+    Check(failing.ById("1")!["result"]!["isError"]!.GetValue<bool>(), "refusals come back as isError");
+    var thrown = McpRun("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"read_screen\"}}\n",
+        (_, _, _) => throw new InvalidOperationException("boom"));
+    Check(thrown.ById("1")!["result"]!["isError"]!.GetValue<bool>(), "a crash in the handler is still a clean reply");
+    Check(o.Raw.Split('\n', StringSplitOptions.RemoveEmptyEntries).All(l => !l.Contains('\r') && l.StartsWith("{")), "every reply is one line of JSON");
+});
+
+Test("Connector: whole chain through the pipe", () =>
+{
+    var name = "Hamricks5250.Test." + Guid.NewGuid().ToString("N");
+    var (svc, term, prompts, _) = NewSvc();
+    using var host = new RemotePipeHost(svc, name);
+    Check(host.Start(), "host starts");
+    using var second = new RemotePipeHost(svc, name);
+    Check(!second.Start(), "a second Ham 5250 window doesn't take over");
+    var client = new RemotePipeClient(name) { ConnectTimeoutMs = 2000 };
+
+    var o = McpRun("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"read_screen\",\"arguments\":{}}}\n" +
+                   "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"type_text\",\"arguments\":{\"text\":\"JSCATES\"}}}\n" +
+                   "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"type_text\",\"arguments\":{\"text\":\"pw\",\"row\":9,\"column\":54}}}\n",
+        client.CallAsync);
+    Check(o.ById("1")!["result"]!["content"]![0]!["text"]!.GetValue<string>().Contains("Sign On"), "Claude can read the screen through the pipe");
+    Check(o.ById("2")!["result"]!["content"]![0]!["text"]!.GetValue<string>().StartsWith("Typed 7 characters") && term.Calls.Contains("type JSCATES"), "typing arrives after approval");
+    Check(o.ById("3")!["result"]!["isError"]!.GetValue<bool>() && !term.Calls.Contains("type pw"), "password field refused end to end");
+    Check(prompts.Count == 1, "only the allowed action asked for approval");
+
+    host.Stop();
+    var down = new RemotePipeClient(name) { ConnectTimeoutMs = 300 }.CallAsync("read_screen", new System.Text.Json.Nodes.JsonObject(), CancellationToken.None).GetAwaiter().GetResult();
+    Check(!down.Ok && down.Text.Contains("Open Ham 5250"), "friendly message when Ham 5250 isn't running");
+});
+
+Test("Connector: setting is off by default; manifest matches", () =>
+{
+    Check(!new AppSettings().AllowClaudeConnector, "AllowClaudeConnector defaults to off");
+    var dir = new DirectoryInfo(AppContext.BaseDirectory);
+    while (dir != null && !File.Exists(Path.Combine(dir.FullName, "VERSION"))) dir = dir.Parent;
+    Check(dir != null, "found the repo root");
+    var manifestPath = Path.Combine(dir!.FullName, "claude", "manifest.json");
+    Check(File.Exists(manifestPath), "claude/manifest.json exists");
+    var m = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(manifestPath))!;
+    Check(m["server"]!["type"]!.GetValue<string>() == "binary" && m["server"]!["entry_point"]!.GetValue<string>() == "server/Ham5250-Claude.exe", "binary server");
+    Check(m["server"]!["mcp_config"]!["command"]!.GetValue<string>() == "${__dirname}/server/Ham5250-Claude.exe", "command points at the exe");
+    Check(m["compatibility"]!["platforms"]!.AsArray().Select(x => x!.GetValue<string>()).SequenceEqual(new[] { "win32" }), "Windows only");
+    Check(m["tools"]!.AsArray().Select(x => x!["name"]!.GetValue<string>()).OrderBy(x => x).SequenceEqual(RemoteTools.Names.OrderBy(x => x)), "manifest lists the same tools");
+    Check(m["version"]!.GetValue<string>() == File.ReadAllText(Path.Combine(dir.FullName, "VERSION")).Trim(), "manifest version matches VERSION");
 });
 
 Console.WriteLine();

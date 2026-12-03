@@ -1,0 +1,33 @@
+{
+  "manifest_version": "0.2",
+  "name": "ham-5250",
+  "display_name": "Ham 5250 Terminal",
+  "version": "1.2.0",
+  "description": "Lets Claude see your Ham 5250 screens and, with your approval each time, type and press keys.",
+  "long_description": "Connects Claude Desktop to the Ham 5250 terminal already open on this PC. Claude can read the screen, copy lists as tables and list your sessions. Every time Claude wants to type or press a key, Ham 5250 shows exactly what it will do and waits for you to click Allow. Password fields can never be read or filled in. Turn the connector on in Ham 5250 under Settings. It is off until you do.",
+  "author": {
+    "name": "Jason Scates"
+  },
+  "icon": "icon.png",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/Ham5250-Claude.exe",
+    "mcp_config": {
+      "command": "${__dirname}/server/Ham5250-Claude.exe",
+      "args": [],
+      "env": {}
+    }
+  },
+  "tools": [
+    { "name": "list_sessions", "description": "List the sessions open in Ham 5250." },
+    { "name": "read_screen", "description": "Read the current 5250 screen: text, cursor, keyboard state and input fields." },
+    { "name": "read_table", "description": "Read the list on the screen as tab-separated rows." },
+    { "name": "type_text", "description": "Type into an input field. You approve each use in Ham 5250." },
+    { "name": "press_key", "description": "Press Enter, an F-key or a navigation key. You approve each use in Ham 5250." }
+  ],
+  "tools_generated": false,
+  "compatibility": {
+    "platforms": ["win32"]
+  },
+  "keywords": ["5250", "IBM i", "AS/400", "terminal", "Hamrick's"]
+}
