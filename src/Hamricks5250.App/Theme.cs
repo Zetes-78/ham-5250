@@ -10,14 +10,17 @@ namespace Hamricks5250.App;
 /// <summary>Hamrick's brand colors and shared styles. Change brand colors here.</summary>
 public static class Theme
 {
-    // Brand - placeholder values until confirmed against the official Hamrick's brand guide.
-    public static readonly Color BrandColor = Color.FromRgb(0x8E, 0x0B, 0x21);
-    public static readonly Color BrandDarkColor = Color.FromRgb(0x5E, 0x07, 0x15);
+    // Hamrick's brand red (hamricks.com) and its darker press/hover shade.
+    public static readonly Color BrandColor = Color.FromRgb(0xC3, 0x1D, 0x2E);
+    public static readonly Color BrandDarkColor = Color.FromRgb(0x9E, 0x16, 0x25);
 
     public static readonly Brush Brand = Freeze(new SolidColorBrush(BrandColor));
     public static readonly Brush BrandDark = Freeze(new SolidColorBrush(BrandDarkColor));
+    public static readonly Brush BrandTint = Freeze(new SolidColorBrush(Color.FromRgb(0xFB, 0xE9, 0xEB)));   // light red hover
+    public static readonly Brush BrandTintDown = Freeze(new SolidColorBrush(Color.FromRgb(0xF5, 0xCF, 0xD4)));
     public static readonly Brush BrandHover = Freeze(new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)));
     public static readonly Brush BrandPressed = Freeze(new SolidColorBrush(Color.FromArgb(0x55, 0x00, 0x00, 0x00)));
+    public static readonly Brush Header = Brushes.White;
     public static readonly Brush Chrome = Freeze(new SolidColorBrush(Color.FromRgb(0xF4, 0xF4, 0xF5)));
     public static readonly Brush ChromeBorder = Freeze(new SolidColorBrush(Color.FromRgb(0xD4, 0xD4, 0xD8)));
     public static readonly Brush StatusBar = Freeze(new SolidColorBrush(Color.FromRgb(0x1F, 0x1F, 0x24)));
@@ -31,23 +34,73 @@ public static class Theme
     public static readonly Brush Warn = Freeze(new SolidColorBrush(Color.FromRgb(0xFA, 0xCC, 0x15)));
     public static readonly Brush Bad = Freeze(new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71)));
 
-    // Terminal palette (on black), tuned for readability.
-    public static readonly Brush TermBackground = Brushes.Black;
-    public static readonly Brush Selection = Freeze(new SolidColorBrush(Color.FromArgb(0x66, 0x60, 0xA5, 0xFA)));
-    public static readonly Brush Crosshair = Freeze(new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)));
+    // ---- Screen themes --------------------------------------------------------------------------
 
-    private static readonly Brush[] ScreenColors =
+    /// <summary>Colors for drawing the 5250 screen. Index order matches CellColor:
+    /// green, white, red, turquoise, yellow, pink, blue.</summary>
+    public sealed class ScreenPalette
     {
-        Freeze(new SolidColorBrush(Color.FromRgb(0x4A, 0xE5, 0x6A))), // green
-        Freeze(new SolidColorBrush(Color.FromRgb(0xF4, 0xF4, 0xF5))), // white
-        Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0x5C, 0x5C))), // red
-        Freeze(new SolidColorBrush(Color.FromRgb(0x3C, 0xE0, 0xE0))), // turquoise
-        Freeze(new SolidColorBrush(Color.FromRgb(0xFA, 0xE3, 0x4B))), // yellow
-        Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0x80, 0xE8))), // pink
-        Freeze(new SolidColorBrush(Color.FromRgb(0x6C, 0xA8, 0xFF))), // blue
+        public required string Name { get; init; }
+        public required Brush Background { get; init; }
+        public required Brush[] Colors { get; init; }
+        public required Brush Separator { get; init; }
+        public required Brush Cursor { get; init; }
+        public required Brush Selection { get; init; }
+        public required Brush Crosshair { get; init; }
+        public required Brush Hotspot { get; init; }
+        public bool Light { get; init; }
+        public Brush ForColor(CellColor c) => Colors[(int)c];
+    }
+
+    private static Brush B(byte r, byte g, byte b, byte a = 0xFF) => Freeze(new SolidColorBrush(Color.FromArgb(a, r, g, b)));
+
+    public static readonly ScreenPalette Classic = new()
+    {
+        Name = "Classic green screen",
+        Background = Brushes.Black,
+        Colors = new[] { B(0x4A, 0xE5, 0x6A), B(0xF4, 0xF4, 0xF5), B(0xFF, 0x5C, 0x5C), B(0x3C, 0xE0, 0xE0), B(0xFA, 0xE3, 0x4B), B(0xFF, 0x80, 0xE8), B(0x6C, 0xA8, 0xFF) },
+        Separator = B(0x3C, 0xE0, 0xE0, 0x70),
+        Cursor = B(0xF4, 0xF4, 0xF5, 0xD0),
+        Selection = B(0x60, 0xA5, 0xFA, 0x66),
+        Crosshair = B(0xFF, 0xFF, 0xFF, 0x30),
+        Hotspot = B(0xFF, 0xFF, 0xFF, 0x22),
     };
 
-    public static Brush ForScreen(CellColor c) => ScreenColors[(int)c];
+    /// <summary>Charcoal background, softer colors, Hamrick's red for errors, cursor and accents.</summary>
+    public static readonly ScreenPalette HamricksDark = new()
+    {
+        Name = "Hamrick's Dark",
+        Background = B(0x16, 0x16, 0x19),
+        Colors = new[] { B(0x7E, 0xE0, 0x9C), B(0xFF, 0xFF, 0xFF), B(0xFF, 0x6B, 0x78), B(0x67, 0xD4, 0xDC), B(0xF8, 0xD8, 0x6A), B(0xF2, 0xA0, 0xD8), B(0x8A, 0xB6, 0xFF) },
+        Separator = B(0x67, 0xD4, 0xDC, 0x55),
+        Cursor = B(0xE0, 0x3A, 0x4B, 0xE6),
+        Selection = B(0xC3, 0x1D, 0x2E, 0x66),
+        Crosshair = B(0xFF, 0xFF, 0xFF, 0x1C),
+        Hotspot = B(0xC3, 0x1D, 0x2E, 0x40),
+    };
+
+    /// <summary>White "paper" look: dark text, headings in Hamrick's red.</summary>
+    public static readonly ScreenPalette HamricksLight = new()
+    {
+        Name = "Hamrick's Light",
+        Background = B(0xFF, 0xFF, 0xFF),
+        Colors = new[] { B(0x1F, 0x29, 0x37), B(0x9E, 0x16, 0x25), B(0xC3, 0x1D, 0x2E), B(0x0E, 0x74, 0x90), B(0x92, 0x5C, 0x05), B(0xA2, 0x1C, 0xAF), B(0x1D, 0x4E, 0xD8) },
+        Separator = B(0x0E, 0x74, 0x90, 0x60),
+        Cursor = B(0xC3, 0x1D, 0x2E, 0xE6),
+        Selection = B(0xC3, 0x1D, 0x2E, 0x40),
+        Crosshair = B(0x00, 0x00, 0x00, 0x14),
+        Hotspot = B(0xC3, 0x1D, 0x2E, 0x26),
+        Light = true,
+    };
+
+    public static ScreenPalette Palette(ScreenTheme t) => t switch
+    {
+        ScreenTheme.Classic => Classic,
+        ScreenTheme.HamricksLight => HamricksLight,
+        _ => HamricksDark,
+    };
+
+    public static string ThemeName(ScreenTheme t) => Palette(t).Name;
 
     public static readonly FontFamily UiFont = new("Segoe UI Variable Text, Segoe UI");
     public static readonly FontFamily BrandFont = new("Georgia");
@@ -109,14 +162,16 @@ public static class Theme
     }
 
     /// <summary>Icon glyph + label stacked for the header toolbar.</summary>
-    public static object IconLabel(string glyph, string label, double iconSize = 15)
+    public static object IconLabel(string glyph, string label, double iconSize = 15, Brush? glyphBrush = null)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal };
-        panel.Children.Add(new TextBlock
+        var icon = new TextBlock
         {
             Text = glyph, FontFamily = IconFont, FontSize = iconSize,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 7, 0),
-        });
+        };
+        if (glyphBrush != null) icon.Foreground = glyphBrush;
+        panel.Children.Add(icon);
         panel.Children.Add(new TextBlock { Text = label, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
         return panel;
     }
@@ -128,6 +183,16 @@ public static class Theme
             return new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/logo.png"));
         }
         catch { return null; }
+    }
+
+    /// <summary>The Hamrick's logo in brand red, for the white header.</summary>
+    public static ImageSource? LogoRed()
+    {
+        try
+        {
+            return new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/logo-red.png"));
+        }
+        catch { return Logo(); }
     }
 
     public static ImageSource? AppIcon()

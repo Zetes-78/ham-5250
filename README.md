@@ -14,6 +14,16 @@ Go to **Releases** and download either:
 
 The builds aren't code-signed yet, so Windows SmartScreen may warn on first run (More info → Run anyway).
 
+## What's new in 1.1
+
+- **Hamrick's look**: white header with the Hamrick's red bar and red logo, red app icon, red accents.
+- **Screen colors**: Hamrick's Dark (default), Hamrick's Light, or Classic green screen. Use **Theme** on the toolbar or Settings. Users can change this even when IT locks the connection settings.
+- **Clickable screens**: hover highlights clickable text. `F3=Exit` presses F3, `2=Change` types 2 into the Opt box at the cursor, and web addresses open in the browser.
+- **Copy table** (Ctrl+Shift+C) copies the list on screen as columns that paste straight into Excel. Select an area first to copy only that part.
+- **Snapshot** saves the screen as a PNG picture.
+- **Links** menu with HamSales (https://sales.hamricks.local). Add more in settings.json under `"Links"`.
+- The function key bar remembers whether you left it open.
+
 ## Features
 
 **Connection**

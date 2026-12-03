@@ -29,7 +29,13 @@ public sealed class TerminalView : FrameworkElement
     // Left Ctrl pressed and released alone = Reset (IBM convention)
     private bool _leftCtrlAlone;
 
-    private static readonly Regex FKey = new(@"\b(?:F|PF|CMD)(\d{1,2})\s?[=-]", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // hotspot under the mouse, highlighted on hover
+    private (int row, Hotspot spot)? _hover;
+
+    private Theme.ScreenPalette P => Theme.Palette(_settings.ScreenTheme);
+
+    /// <summary>Short notes for the status bar ("Copied 12 rows as a table").</summary>
+    public event Action<string>? Notice;
 
     public TerminalView(SessionTab tab, AppSettings settings)
     {
@@ -76,7 +82,8 @@ public sealed class TerminalView : FrameworkElement
     public void Draw(DrawingContext dc, Size size, bool print)
     {
         var scr = S.Screen;
-        var background = print ? Brushes.White : Theme.TermBackground;
+        var pal = P;
+        var background = print ? Brushes.White : pal.Background;
         dc.DrawRectangle(background, null, new Rect(size));
         if (size.Width < 10 || size.Height < 10) return;
 
@@ -91,7 +98,7 @@ public sealed class TerminalView : FrameworkElement
         if (!print) { _cellW = cellW; _cellH = cellH; _offX = offX; _offY = offY; _fontSize = fontSize; }
 
         var styles = scr.Styles();
-        var sepPen = new Pen(print ? Brushes.Gray : new SolidColorBrush(Color.FromArgb(0x70, 0x3C, 0xE0, 0xE0)), 1);
+        var sepPen = new Pen(print ? Brushes.Gray : pal.Separator, 1);
         sepPen.Freeze();
 
         for (int r = 0; r < scr.Rows; r++)
@@ -110,7 +117,7 @@ public sealed class TerminalView : FrameworkElement
                     c++;
                 }
                 var rect = new Rect(offX + start * cellW, offY + r * cellH, (c - start) * cellW, cellH);
-                Brush fg = print ? Brushes.Black : Theme.ForScreen(style.Color);
+                Brush fg = print ? Brushes.Black : pal.ForColor(style.Color);
                 var flags = style.Flags;
 
                 if (flags.HasFlag(CellFlags.Reverse))
@@ -147,20 +154,26 @@ public sealed class TerminalView : FrameworkElement
 
         if (_settings.Crosshair)
         {
-            dc.DrawRectangle(Theme.Crosshair, null, new Rect(offX, offY + scr.CursorRow * cellH, cellW * scr.Cols, cellH));
-            dc.DrawRectangle(Theme.Crosshair, null, new Rect(offX + scr.CursorCol * cellW, offY, cellW, cellH * scr.Rows));
+            dc.DrawRectangle(pal.Crosshair, null, new Rect(offX, offY + scr.CursorRow * cellH, cellW * scr.Cols, cellH));
+            dc.DrawRectangle(pal.Crosshair, null, new Rect(offX + scr.CursorCol * cellW, offY, cellW, cellH * scr.Rows));
+        }
+
+        if (_hover is { } hv && _settings.Hotspots)
+        {
+            var hr = new Rect(offX + hv.spot.Start * cellW - 2, offY + hv.row * cellH, (hv.spot.End - hv.spot.Start + 1) * cellW + 4, cellH);
+            dc.DrawRoundedRectangle(pal.Hotspot, null, hr, 3, 3);
         }
 
         if (_selection is { } sel)
         {
             var rect = new Rect(offX + sel.c1 * cellW, offY + sel.r1 * cellH, (sel.c2 - sel.c1 + 1) * cellW, (sel.r2 - sel.r1 + 1) * cellH);
-            dc.DrawRectangle(Theme.Selection, null, rect);
+            dc.DrawRectangle(pal.Selection, null, rect);
         }
 
         if (S.Connected && (_cursorOn || !_settings.CursorBlink))
         {
             var cur = new Rect(offX + scr.CursorCol * cellW, offY + scr.CursorRow * cellH, cellW, cellH);
-            var cursorBrush = new SolidColorBrush(Color.FromArgb(0xD0, 0xF4, 0xF4, 0xF5));
+            var cursorBrush = pal.Cursor;
             if (S.InsertMode) dc.DrawRectangle(cursorBrush, null, new Rect(cur.Left, cur.Top + cellH / 2, cellW, cellH / 2));
             else dc.DrawRectangle(cursorBrush, null, new Rect(cur.Left, cur.Bottom - Math.Max(2, cellH * 0.14), cellW, Math.Max(2, cellH * 0.14)));
         }
@@ -231,6 +244,7 @@ public sealed class TerminalView : FrameworkElement
             case Key.Add: S.FieldExit(); break;               // keypad + = Field+
             case Key.Subtract: S.FieldExit(minus: true); break; // keypad - = Field-
             case Key.R when ctrl: S.ResetKey(); break;
+            case Key.C when ctrl && shift: CopyTableToClipboard(); break;
             case Key.C when ctrl: CopyToClipboard(); break;
             case Key.V when ctrl: PasteFromClipboard(); break;
             case Key.A when ctrl: SelectAll(); break;
@@ -303,7 +317,22 @@ public sealed class TerminalView : FrameworkElement
             _selection = (Math.Min(a.r, b.r), Math.Min(a.c, b.c), Math.Max(a.r, b.r), Math.Max(a.c, b.c));
             InvalidateVisual();
         }
-        Cursor = cell is { } h && _settings.Hotspots && HotspotAt(h.r, h.c) != null ? Cursors.Hand : Cursors.IBeam;
+        Hotspot? spot = cell is { } h && _settings.Hotspots && S.Connected && e.LeftButton != MouseButtonState.Pressed ? HotspotAt(h.r, h.c) : null;
+        var newHover = spot != null && cell is { } hc ? (hc.r, spot) : ((int, Hotspot)?)null;
+        if (!Equals(newHover, _hover)) { _hover = newHover; InvalidateVisual(); }
+        Cursor = spot != null ? Cursors.Hand : Cursors.IBeam;
+        ToolTip = spot switch
+        {
+            { Kind: HotspotKind.Url } => "Open " + spot.Value,
+            { Kind: HotspotKind.Option } => $"Type {spot.Value} in the option box at the cursor",
+            _ => null,
+        };
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        if (_hover != null) { _hover = null; InvalidateVisual(); }
+        base.OnMouseLeave(e);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
@@ -312,26 +341,40 @@ public sealed class TerminalView : FrameworkElement
         var cell = CellAt(e.GetPosition(this));
         if (!_dragged && cell is { } c && S.Connected && e.ClickCount == 1)
         {
-            var aid = _settings.Hotspots ? HotspotAt(c.r, c.c) : null;
-            if (aid is byte a) S.SendAid(a);
-            else S.SetCursor(c.r, c.c);
+            var spot = _settings.Hotspots ? HotspotAt(c.r, c.c) : null;
+            if (spot == null) S.SetCursor(c.r, c.c);
+            else ActivateHotspot(spot);
         }
         _dragStart = null;
         e.Handled = true;
     }
 
-    /// <summary>If the click is on text like "F3=Exit", returns that key's AID.</summary>
-    private byte? HotspotAt(int row, int col)
+    /// <summary>Clickable text under a cell: "F3=Exit", "2=Change", or a web address.</summary>
+    private Hotspot? HotspotAt(int row, int col) => ScreenTools.HotspotAt(S.Screen.RowText(row, S.Ebcdic), col);
+
+    private void ActivateHotspot(Hotspot spot)
     {
-        var text = S.Screen.RowText(row, S.Ebcdic);
-        foreach (Match m in FKey.Matches(text))
+        switch (spot.Kind)
         {
-            int end = text.IndexOf("  ", m.Index + m.Length, StringComparison.Ordinal);
-            if (end < 0) end = text.Length;
-            if (col >= m.Index && col < end && int.TryParse(m.Groups[1].Value, out int n) && n is >= 1 and <= 24)
-                return Aid.Function(n);
+            case HotspotKind.FunctionKey:
+                S.SendAid(Aid.Function(spot.Number));
+                break;
+            case HotspotKind.Option:
+                var field = S.Screen.FieldAt(S.Screen.Cursor);
+                if (field == null || !field.Enterable)
+                {
+                    Notice?.Invoke($"Click the Opt box on the line you want first, then click {spot.Value}=.");
+                    return;
+                }
+                S.SetCursor(field.Start / S.Screen.Cols, field.Start % S.Screen.Cols);
+                S.EraseEof();
+                foreach (var ch in spot.Value) S.TypeChar(ch);
+                break;
+            case HotspotKind.Url:
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(spot.Value) { UseShellExecute = true }); }
+                catch (Exception ex) { Notice?.Invoke("Couldn't open the link: " + ex.Message); }
+                break;
         }
-        return null;
     }
 
     private void SelectWord(int r, int c)
@@ -369,6 +412,48 @@ public sealed class TerminalView : FrameworkElement
     {
         try { Clipboard.SetText(SelectedText()); } catch { /* clipboard busy */ }
         _selection = null;
+        InvalidateVisual();
+    }
+
+    /// <summary>Copies the list on screen (or the selection) as tab-separated rows that paste into Excel as columns.</summary>
+    public void CopyTableToClipboard()
+    {
+        var scr = S.Screen;
+        var lines = new List<string>();
+        bool hasSel = _selection != null;
+        var (r1, c1, r2, c2) = _selection ?? (0, 0, scr.Rows - 1, scr.Cols - 1);
+        for (int r = r1; r <= r2; r++) lines.Add(scr.RowText(r, S.Ebcdic).Substring(c1, c2 - c1 + 1));
+        var tsv = ScreenTools.ToTable(lines, searchForList: !hasSel);
+        try
+        {
+            if (tsv.Length > 0) Clipboard.SetText(tsv);
+            int rows = tsv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length;
+            Notice?.Invoke(rows > 0 ? $"Copied {rows} rows as a table. Paste into Excel." : "Nothing to copy.");
+        }
+        catch { /* clipboard busy */ }
+        _selection = null;
+        InvalidateVisual();
+    }
+
+    /// <summary>Renders the screen to a PNG at 2x for sharp images.</summary>
+    public void SaveSnapshot(string path)
+    {
+        double scale = 2;
+        int w = (int)Math.Max(800, ActualWidth), h = (int)Math.Max(400, ActualHeight);
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            var hover = _hover; _hover = null;
+            Draw(dc, new Size(w, h), print: false);
+            _hover = hover;
+        }
+        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(w * scale), (int)(h * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        bmp.Render(visual);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+        using var fs = File.Create(path);
+        enc.Save(fs);
+        // Draw() cached geometry for this size; redraw at the real size.
         InvalidateVisual();
     }
 

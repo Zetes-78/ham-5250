@@ -29,10 +29,11 @@ public sealed class AboutWindow : Window
         ("Ctrl + F1", "Help"),
         ("Pause", "Clear"),
         ("Ctrl + C / Ctrl + V", "Copy / paste"),
+        ("Ctrl + Shift + C", "Copy the list on screen as a table for Excel"),
         ("Ctrl + P", "Print this screen on a Windows printer"),
         ("Ctrl + T / Ctrl + Tab", "New session / switch session"),
         ("Alt + Enter", "Full screen"),
-        ("Mouse", "Click to place the cursor; click \"F3=Exit\" style text to press that key"),
+        ("Mouse", "Click to place the cursor. Click \"F3=Exit\" to press F3, \"2=Change\" to type 2 in the Opt box at the cursor, a web address to open it"),
     };
 
     public AboutWindow()

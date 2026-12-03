@@ -26,5 +26,10 @@
   "Crosshair": false,
   "Kiosk": false,
   "ConfirmOnClose": true,
-  "LockProfiles": false
+  "LockProfiles": false,
+  "ScreenTheme": "HamricksDark",
+  "ShowKeyBar": false,
+  "Links": [
+    { "Name": "HamSales", "Url": "https://sales.hamricks.local" }
+  ]
 }

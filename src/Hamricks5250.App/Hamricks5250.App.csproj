@@ -12,7 +12,7 @@
     <AssemblyName>Ham5250</AssemblyName>
     <ApplicationIcon>Assets\hamricks.ico</ApplicationIcon>
     <StartupObject>Hamricks5250.App.Program</StartupObject>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Company>Night Tech Solutions</Company>
     <Product>Ham 5250</Product>
     <Authors>Jason Scates</Authors>
@@ -25,6 +25,7 @@
     <ProjectReference Include="..\Hamricks5250.Core\Hamricks5250.Core.csproj" />
     <Resource Include="Assets\hamricks.ico" />
     <Resource Include="Assets\logo.png" />
+    <Resource Include="Assets\logo-red.png" />
   </ItemGroup>
 
 </Project>

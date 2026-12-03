@@ -307,6 +307,72 @@ Test("Device names", () =>
     Check(p.ResolveDeviceName(1) == "GAFWHSE001" && p.ResolveDeviceName(2) == "GAFWHSE002", "10-char limit and per-tab suffix");
 });
 
+Test("Hotspots: F-keys, options, web links", () =>
+{
+    var foot = " F3=Exit   F5=Refresh   F12=Cancel";
+    var hs = ScreenTools.FindHotspots(foot);
+    Check(hs.Count == 3 && hs.All(h => h.Kind == HotspotKind.FunctionKey), "3 F-keys found");
+    Check(ScreenTools.HotspotAt(foot, 3)?.Number == 3 && ScreenTools.HotspotAt(foot, 7)?.Number == 3, "click on 'Exit' sends F3");
+    Check(ScreenTools.HotspotAt(foot, 18)?.Number == 5, "click on 'Refresh' sends F5");
+    Check(ScreenTools.HotspotAt(foot, 10) == null, "gap between legends is not clickable");
+    var opts = " Type options, press Enter.  2=Change   4=Delete   5=Display   12=Work with";
+    var o = ScreenTools.FindHotspots(opts).Where(h => h.Kind == HotspotKind.Option).Select(h => h.Value).ToList();
+    Check(o.SequenceEqual(new[] { "2", "4", "5", "12" }), $"options 2,4,5,12 (got {string.Join(",", o)})");
+    Check(ScreenTools.FindHotspots(" F2=Change").All(h => h.Kind == HotspotKind.FunctionKey), "F2= is a key, not option 2");
+    Check(ScreenTools.FindHotspots(" A2=Bob").Count == 0, "A2= not an option");
+    var url = " Dashboard: https://sales.hamricks.local.  F3=Exit";
+    var u = ScreenTools.FindHotspots(url).First(h => h.Kind == HotspotKind.Url);
+    Check(u.Value == "https://sales.hamricks.local", $"URL found, trailing dot dropped (got {u.Value})");
+    Check(ScreenTools.FindHotspots(url).Any(h => h.Kind == HotspotKind.FunctionKey && h.Number == 3), "F3 still found next to URL");
+    Check(ScreenTools.FindHotspots(" PF24 - More keys").Single().Number == 24, "PF24 - style");
+});
+
+Test("Copy screen list as table", () =>
+{
+    var screen = new[]
+    {
+        "                        Work with Stores                    ",
+        "",
+        " Type options, press Enter.",
+        "   2=Change   5=Display",
+        "",
+        " Opt  Store  Name                  City          Sales   ",
+        "      1      GAFFNEY               GAFFNEY       12,345.67",
+        "      24     SPARTANBURG WEST      SPARTANBURG    9,876.00",
+        "      7      ROCK HILL             ROCK HILL        512.10",
+        "",
+        " F3=Exit   F12=Cancel",
+    };
+    var tsv = ScreenTools.ToTable(screen);
+    var rows = tsv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+    Check(rows.Length == 4, $"header + 3 rows (got {rows.Length})");
+    var head = rows[0].Split('\t');
+    Check(head.SequenceEqual(new[] { "Opt", "Store", "Name", "City", "Sales" }), $"header columns (got {string.Join("|", head)})");
+    var r2 = rows[2].Split('\t');
+    Check(r2[2] == "SPARTANBURG WEST" && r2[4] == "9,876.00", $"spaces inside a value kept (got {string.Join("|", r2)})");
+    Check(!tsv.Contains("F3=Exit") && !tsv.Contains("Change"), "footer and option legend left out");
+    var sel = ScreenTools.ToTable(new[] { "A  B", "1  2" }, searchForList: false);
+    Check(sel == "A\tB\r\n1\t2\r\n", "explicit selection used as-is");
+});
+
+Test("Settings: screen theme and links", () =>
+{
+    var d = new AppSettings();
+    Check(d.ScreenTheme == ScreenTheme.HamricksDark, "default theme is Hamrick's Dark");
+    Check(d.Links.Count == 1 && d.Links[0].Url == "https://sales.hamricks.local", "HamSales link by default");
+    d.ScreenTheme = ScreenTheme.Classic;
+    var path = Path.Combine(Path.GetTempPath(), "h5250-test.json");
+    File.WriteAllText(path, d.ToJson());
+    var back = AppSettings.TryRead(path)!;
+    Check(back.ScreenTheme == ScreenTheme.Classic && d.ToJson().Contains("\"Classic\""), "theme saved by name");
+    File.WriteAllText(path, "{ \"ScreenTheme\": \"HamricksLight\", \"Links\": [] }");
+    var old = AppSettings.TryRead(path)!;
+    Check(old.ScreenTheme == ScreenTheme.HamricksLight && old.Links.Count == 0, "file values win over defaults");
+    File.WriteAllText(path, "{ \"Hotspots\": false }");
+    Check(AppSettings.TryRead(path)!.Links.Count == 1, "v1.0 settings file still gets the HamSales link");
+    File.Delete(path);
+});
+
 Console.WriteLine();
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
